@@ -1,0 +1,758 @@
+================================================================================
+                         SHIELDSHARE - TECHNICAL DOCUMENTATION
+================================================================================
+
+================================================================================
+                              PROJECT OVERVIEW
+================================================================================
+
+Project Name: ShieldShare
+Project Type: Full-stack Secure File Sharing Web Application
+Description: A secure file sharing application that allows users to upload,
+             manage, and share files with optional password protection.
+             Users can generate shareable links for their files, with the
+             ability to password-protect sensitive content.
+
+Architecture:
+  - Frontend: React 18 with Vite, Tailwind CSS
+  - Backend: Node.js with Express.js
+  - Database: MongoDB with Mongoose ODM
+  - Authentication: JWT (JSON Web Tokens)
+  - File Storage: Local disk storage with unique filenames
+
+================================================================================
+                                 TECH STACK
+================================================================================
+
+FRONTEND:
+  - React 18.2.0          - UI library
+  - Vite 5.0.8            - Build tool and dev server
+  - React Router DOM 6.21.1 - Client-side routing
+  - Axios 1.6.2          - HTTP client
+  - React Hot Toast 2.4.1 - Toast notifications
+  - Tailwind CSS 3.4.0    - Utility-first CSS framework
+  - PostCSS 8.4.32       - CSS transformations
+  - Autoprefixer 10.4.16 - CSS vendor prefixes
+
+BACKEND:
+  - Node.js               - JavaScript runtime
+  - Express.js 4.18.2     - Web framework
+  - Mongoose 8.0.3        - MongoDB ODM
+  - JSON Web Token 9.0.2  - JWT authentication
+  - Bcryptjs 2.4.3        - Password hashing
+  - Helmet 7.1.0          - Security headers
+  - CORS 2.8.5            - Cross-origin resource sharing
+  - Multer 1.4.5          - File upload handling
+  - Express Validator 7.0.1 - Input validation
+  - Dotenv 16.3.1        - Environment variables
+
+================================================================================
+                            DATABASE SCHEMA
+================================================================================
+
+---------------------------
+1. USER MODEL
+---------------------------
+Location: server/src/models/User.js
+
+Fields:
+  - _id: ObjectId (Primary Key, auto-generated)
+  - username: String (required, 3-20 characters)
+  - email: String (required, unique, validated format)
+  - password: String (required, min 6 characters, hashed with bcrypt)
+  - createdAt: Date (auto-generated, default: current date)
+
+Schema Options:
+  - Timestamps enabled
+  - Password field excluded from queries by default
+  - Email stored in lowercase
+  - Username trimmed
+
+Methods:
+  - matchPassword(enteredPassword): Compares entered password with hashed
+    password using bcrypt.compare()
+
+---------------------------
+2. FILE MODEL
+---------------------------
+Location: server/src/models/File.js
+
+Fields:
+  - _id: ObjectId (Primary Key, auto-generated)
+  - originalName: String (required, original filename)
+  - storedName: String (required, unique generated filename)
+  - owner: ObjectId (required, reference to User model)
+  - size: Number (required, file size in bytes)
+  - mimeType: String (required, MIME type of file)
+  - isProtected: Boolean (default: false, password protection status)
+  - passwordHash: String (nullable, bcrypt hashed password)
+  - createdAt: Date (auto-generated, default: current date)
+
+Indexes:
+  - owner: Index for efficient file queries by user
+
+================================================================================
+                           API ENDPOINTS
+================================================================================
+
+BASE URL: /api
+
+---------------------------
+AUTH ROUTES (/api/auth)
+---------------------------
+
+1. REGISTER USER
+   Method:   POST
+   Path:     /api/auth/register
+   Access:   Public
+   
+   Request Body:
+   {
+     "username": "string (3-20 chars)",
+     "email": "string (valid email)",
+     "password": "string (min 6 chars)"
+   }
+   
+   Success Response (201):
+   {
+     "success": true,
+     "data": {
+       "_id": "user_id",
+       "username": "username",
+       "email": "email@example.com",
+       "token": "jwt_token"
+     }
+   }
+   
+   Error Response (400):
+   {
+     "success": false,
+     "message": "User already exists with this email"
+   }
+
+2. LOGIN USER
+   Method:   POST
+   Path:     /api/auth/login
+   Access:   Public
+   
+   Request Body:
+   {
+     "email": "string (valid email)",
+     "password": "string"
+   }
+   
+   Success Response (200):
+   {
+     "success": true,
+     "data": {
+       "_id": "user_id",
+       "username": "username",
+       "email": "email@example.com",
+       "token": "jwt_token"
+     }
+   }
+   
+   Error Response (401):
+   {
+     "success": false,
+     "message": "Invalid email or password"
+   }
+
+---------------------------
+FILE ROUTES (/api/files)
+---------------------------
+
+1. GET ALL FILES
+   Method:   GET
+   Path:     /api/files
+   Access:   Protected (JWT required)
+   
+   Success Response (200):
+   {
+     "success": true,
+     "data": [
+       {
+         "_id": "file_id",
+         "originalName": "document.pdf",
+         "storedName": "1234567890-123456789.pdf",
+         "owner": "user_id",
+         "size": 1048576,
+         "mimeType": "application/pdf",
+         "isProtected": false,
+         "createdAt": "2024-01-01T00:00:00.000Z"
+       }
+     ]
+   }
+
+2. UPLOAD FILE
+   Method:   POST
+   Path:     /api/files
+   Access:   Protected (JWT required)
+   
+   Request:  multipart/form-data
+   Field:    "file" (required)
+   
+   Allowed File Types:
+   - application/pdf
+   - image/png
+   - image/jpeg
+   - application/zip
+   
+   Max File Size: 50MB
+   
+   Success Response (201):
+   {
+     "success": true,
+     "data": {
+       "_id": "file_id",
+       "originalName": "document.pdf",
+       "storedName": "1234567890-123456789.pdf",
+       "owner": "user_id",
+       "size": 1048576,
+       "mimeType": "application/pdf",
+       "isProtected": false,
+       "createdAt": "2024-01-01T00:00:00.000Z"
+     }
+   }
+   
+   Error Responses:
+   - 400: "Please upload a file"
+   - 400: "Invalid file type. Only PDF, PNG, JPG, and ZIP files are allowed."
+   - 400: "File size exceeds 50MB limit"
+
+3. DELETE FILE
+   Method:   DELETE
+   Path:     /api/files/:id
+   Access:   Protected (JWT required)
+   
+   URL Params:
+   - id: MongoDB ObjectId of the file
+   
+   Success Response (200):
+   {
+     "success": true,
+     "message": "File deleted successfully"
+   }
+   
+   Error Responses:
+   - 404: "File not found"
+   - 403: "Not authorized to delete this file"
+
+4. SHARE FILE (Set Password Protection)
+   Method:   POST
+   Path:     /api/files/share/:id
+   Access:   Protected (JWT required)
+   
+   URL Params:
+   - id: MongoDB ObjectId of the file
+   
+   Request Body:
+   {
+     "protect": true,           // boolean
+     "password": "string (min 4 chars if protect is true)"
+   }
+   
+   Success Response (200):
+   {
+     "success": true,
+     "data": {
+       "_id": "file_id",
+       "isProtected": true,
+       "shareLink": "/share/file_id"
+     }
+   }
+   
+   Note: Setting protect to false removes password protection.
+
+5. GET SHARED FILE INFO
+   Method:   GET
+   Path:     /api/files/share/:id
+   Access:   Public
+   
+   URL Params:
+   - id: MongoDB ObjectId of the file
+   
+   Success Response (200):
+   {
+     "success": true,
+     "data": {
+       "_id": "file_id",
+       "originalName": "document.pdf",
+       "size": 1048576,
+       "mimeType": "application/pdf",
+       "isProtected": true,
+       "owner": "username",
+       "createdAt": "2024-01-01T00:00:00.000Z"
+     }
+   }
+
+6. VERIFY PASSWORD FOR SHARED FILE
+   Method:   POST
+   Path:     /api/files/share/:id/verify
+   Access:   Public
+   
+   URL Params:
+   - id: MongoDB ObjectId of the file
+   
+   Request Body:
+   {
+     "password": "string"
+   }
+   
+   Success Response (200):
+   {
+     "success": true,
+     "message": "Password verified"
+   }
+   
+   Error Response (401):
+   {
+     "success": false,
+     "message": "Invalid password"
+   }
+
+7. DOWNLOAD FILE
+   Method:   GET
+   Path:     /api/files/download/:id
+   Access:   
+     - Protected (JWT) if owner
+     - Public with ?verified=true if password protected and verified
+   
+   URL Params:
+   - id: MongoDB ObjectId of the file
+   
+   Query Params:
+   - verified: "true" (required for password-protected files by non-owners)
+   
+   Success Response: File download (binary)
+   
+   Error Responses:
+   - 404: "File not found"
+   - 403: "Password required to download this file"
+
+---------------------------
+HEALTH CHECK
+---------------------------
+
+8. SERVER HEALTH CHECK
+   Method:   GET
+   Path:     /api/health
+   Access:   Public
+   
+   Success Response (200):
+   {
+     "status": "ok",
+     "message": "Server is running"
+   }
+
+================================================================================
+                        AUTHENTICATION FLOW
+================================================================================
+
+1. USER REGISTRATION:
+   - User submits username, email, password
+   - Server validates input using express-validator
+   - Server checks if email already exists
+   - Password is hashed using bcrypt (salt rounds: 10)
+   - User record created in MongoDB
+   - JWT token generated using user's ID
+   - Token and user data returned to client
+
+2. USER LOGIN:
+   - User submits email and password
+   - Server finds user by email (includes password field)
+   - Password compared using bcrypt.compare()
+   - On success, JWT token generated
+   - Token and user data returned to client
+
+3. JWT TOKEN STRUCTURE:
+   - Generated using jsonwebtoken library
+   - Secret key from JWT_SECRET environment variable
+   - Token contains user ID (payload)
+   - Token included in Authorization header: "Bearer <token>"
+
+4. PROTECTED ROUTES:
+   - Middleware extracts token from Authorization header
+   - Token verified using JWT_SECRET
+   - User ID extracted from token payload
+   - User fetched from database
+   - Request user object populated for route handlers
+
+5. CLIENT TOKEN HANDLING:
+   - Token stored in localStorage on login/register
+   - Token included in all API requests via axios interceptor
+   - On 401 response, user redirected to login
+   - Token removed from localStorage on logout
+
+================================================================================
+                         FILE HANDLING
+================================================================================
+
+1. FILE UPLOAD PROCESS:
+   - Client sends file via multipart/form-data
+   - Multer middleware handles file upload
+   - File filtered by type (PDF, PNG, JPG, ZIP only)
+   - File size limited to 50MB
+   - Unique filename generated: timestamp + random + extension
+   - File stored in server/src/uploads directory
+   - File metadata saved to MongoDB
+
+2. FILE STORAGE:
+   - Storage Location: server/src/uploads/
+   - Filename Format: <timestamp>-<randomNumber>.<extension>
+   - Example: 1704067200000-123456789.pdf
+   - This prevents filename collisions
+
+3. FILE DOWNLOAD:
+   - Owner can download directly with JWT
+   - Non-owners need password verification for protected files
+   - Verified status passed as query parameter
+   - Original filename preserved in download
+
+4. FILE DELETION:
+   - Only file owner can delete
+   - File removed from disk storage
+   - Database record deleted
+   - Both operations must succeed
+
+================================================================================
+                       PASSWORD PROTECTION
+================================================================================
+
+1. ENABLING PROTECTION:
+   - User clicks "Share" on a file
+   - Toggles "Password protect" checkbox
+   - Enters password (min 4 characters)
+   - Clicks "Save"
+   - Password hashed with bcrypt (salt rounds: 10)
+   - isProtected set to true
+   - passwordHash stored in database
+
+2. ACCESSING PROTECTED FILE:
+   - Recipient visits share link
+   - File info fetched (shows protected status)
+   - Password input displayed
+   - Password verified via /verify endpoint
+   - On success, download button enabled
+   - Download request includes ?verified=true
+
+3. SECURITY MEASURES:
+   - Passwords never stored in plain text
+   - bcrypt hashing with salt
+   - Password only verified, not returned
+   - Verified status tracked server-side per download
+
+================================================================================
+                      FRONTEND STRUCTURE
+================================================================================
+
+DIRECTORY: client/src/
+
+---------------------------
+PAGES (client/src/pages/)
+---------------------------
+
+1. Login.jsx
+   - User login form
+   - Email and password fields
+   - Client-side validation
+   - Redirects to dashboard on success
+
+2. Register.jsx
+   - User registration form
+   - Username, email, password, confirm password
+   - Client-side validation
+   - Redirects to dashboard on success
+
+3. Dashboard.jsx
+   - Main file management interface
+   - File upload (drag & drop + click to browse)
+   - File listing grid
+   - File cards with actions
+
+4. SharedFile.jsx
+   - Public file access page
+   - File info display
+   - Password input for protected files
+   - Download button
+
+---------------------------
+COMPONENTS (client/src/components/)
+---------------------------
+
+1. Navbar.jsx
+   - Application navigation
+   - Logo and brand name
+   - Theme toggle (light/dark)
+   - User greeting
+   - Logout button
+
+2. FileCard.jsx
+   - File display card
+   - File icon based on type
+   - File name, size, date
+   - Share button (opens modal)
+   - Copy link button
+   - Delete button
+   - Share modal with password protection
+
+---------------------------
+CONTEXT (client/src/context/)
+---------------------------
+
+1. AuthContext.jsx
+   - User state management
+   - Theme state management
+   - Login/logout functions
+   - Token persistence
+   - Theme persistence in localStorage
+
+---------------------------
+HOOKS (client/src/hooks/)
+---------------------------
+
+1. useAuth.js
+   - Custom hook for authentication context
+   - Exports user, login, logout, loading, theme, toggleTheme, isAuthenticated
+
+---------------------------
+API (client/src/api/)
+---------------------------
+
+1. axios.js
+   - Axios instance configuration
+   - Base URL from environment
+   - Request interceptor (adds JWT token)
+   - Response interceptor (handles 401 errors)
+   - Toast notifications for errors
+
+---------------------------
+APP STRUCTURE
+---------------------------
+
+App.jsx:
+  - Routes configuration
+  - Route: / (redirects to /login)
+  - Route: /login (Login page)
+  - Route: /register (Register page)
+  - Route: /dashboard (Protected, file management)
+  - Route: /share/:id (Public, shared file access)
+
+main.jsx:
+  - React DOM rendering
+  - AuthProvider wrapper
+  - BrowserRouter configuration
+
+================================================================================
+                        SECURITY FEATURES
+================================================================================
+
+1. HELMET (server/src/middleware/):
+   - crossOriginResourcePolicy set to "cross-origin"
+   - Security HTTP headers
+
+2. CORS:
+   - Cross-origin requests enabled
+   - Configured in server/src/app.js
+
+3. PASSWORD HASHING:
+   - bcryptjs with salt rounds of 10
+   - Passwords never stored in plain text
+
+4. JWT AUTHENTICATION:
+   - Token-based authentication
+   - Token verified on protected routes
+   - Token has expiration (default: 30 days)
+
+5. INPUT VALIDATION:
+   - express-validator on all endpoints
+   - Email format validation
+   - Password length requirements
+   - Username length requirements
+   - MongoDB ObjectId validation
+
+6. FILE VALIDATION:
+   - MIME type checking
+   - File size limiting (50MB)
+   - Allowed file types only
+
+7. AUTHORIZATION:
+   - File owner verification for delete
+   - File owner verification for share
+   - Owner can download without password
+
+================================================================================
+                     ENVIRONMENT VARIABLES
+================================================================================
+
+SERVER (.env):
+  - JWT_SECRET: Secret key for JWT token signing (required)
+  - MONGO_URI: MongoDB connection string (required)
+  - PORT: Server port (default: 5000)
+
+CLIENT (.env):
+  - VITE_API_URL: Backend API URL (default: /api)
+
+Example .env for server:
+  JWT_SECRET=your-super-secret-key-change-this
+  MONGO_URI=mongodb://localhost:27017/shieldshare
+  PORT=5000
+
+Example .env for client:
+  VITE_API_URL=http://localhost:5000/api
+
+================================================================================
+                           DEPENDENCIES
+================================================================================
+
+SERVER (package.json):
+  {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-validator": "^7.0.1",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.0.3",
+    "multer": "^1.4.5-lts.1"
+  }
+
+CLIENT (package.json):
+  {
+    "axios": "^1.6.2",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-hot-toast": "^2.4.1",
+    "react-router-dom": "^6.21.1"
+  }
+
+================================================================================
+                         INSTALLATION & SETUP
+================================================================================
+
+PREREQUISITES:
+  - Node.js (v14 or higher)
+  - MongoDB (local or Atlas)
+  - npm or yarn
+
+BACKEND SETUP:
+  1. Navigate to server directory:
+     cd server
+  
+  2. Install dependencies:
+     npm install
+  
+  3. Create .env file with required variables:
+     JWT_SECRET=your-secret-key
+     MONGO_URI=mongodb://localhost:27017/shieldshare
+     PORT=5000
+  
+  4. Start the server:
+     npm run dev
+     (or: npm start for production)
+
+FRONTEND SETUP:
+  1. Navigate to client directory:
+     cd client
+  
+  2. Install dependencies:
+     npm install
+  
+  3. Create .env file (optional):
+     VITE_API_URL=http://localhost:5000/api
+  
+  4. Start development server:
+     npm run dev
+  
+  5. Build for production:
+     npm run build
+
+================================================================================
+                        RUNNING THE APPLICATION
+================================================================================
+
+DEVELOPMENT MODE:
+
+  Terminal 1 (Backend):
+    cd server
+    npm run dev
+    Server runs on http://localhost:5000
+
+  Terminal 2 (Frontend):
+    cd client
+    npm run dev
+    Client runs on http://localhost:5173 (default Vite port)
+
+PRODUCTION MODE:
+
+  1. Build frontend:
+     cd client
+     npm run build
+  
+  2. Serve static files (configure Express to serve client/dist)
+  
+  3. Start server:
+     cd server
+     npm start
+
+================================================================================
+                           PROJECT TREE
+================================================================================
+
+secure-file-share/
+├── client/                         # React frontend
+│   ├── src/
+│   │   ├── api/
+│   │   │   └── axios.js            # Axios configuration
+│   │   ├── components/
+│   │   │   ├── FileCard.jsx       # File display card component
+│   │   │   └── Navbar.jsx         # Navigation component
+│   │   ├── context/
+│   │   │   └── AuthContext.jsx    # Authentication context
+│   │   ├── hooks/
+│   │   │   └── useAuth.js         # Authentication hook
+│   │   ├── pages/
+│   │   │   ├── Dashboard.jsx      # Main dashboard page
+│   │   │   ├── Login.jsx          # Login page
+│   │   │   ├── Register.jsx       # Registration page
+│   │   │   └── SharedFile.jsx     # Shared file access page
+│   │   ├── App.jsx                # Main app component
+│   │   ├── main.jsx               # Entry point
+│   │   └── index.css              # Global styles
+│   ├── package.json
+│   ├── tailwind.config.js
+│   ├── postcss.config.js
+│   └── vite.config.js
+│
+├── server/                         # Express backend
+│   ├── src/
+│   │   ├── config/
+│   │   │   └── db.js              # Database connection
+│   │   ├── controllers/
+│   │   │   ├── authController.js  # Auth logic
+│   │   │   └── fileController.js  # File operations
+│   │   ├── middleware/
+│   │   │   ├── authMiddleware.js  # JWT verification
+│   │   │   ├── errorMiddleware.js # Error handling
+│   │   │   └── uploadMiddleware.js# File upload handling
+│   │   ├── models/
+│   │   │   ├── File.js            # File schema
+│   │   │   └── User.js            # User schema
+│   │   ├── routes/
+│   │   │   ├── authRoutes.js      # Auth API routes
+│   │   │   └── fileRoutes.js      # File API routes
+│   │   ├── uploads/               # Uploaded files storage
+│   │   ├── utils/
+│   │   │   └── generateToken.js   # JWT token generator
+│   │   └── app.js                 # Express app setup
+│   ├── package.json
+│   └── server.js                  # Server entry point
+│
+├── README.md
+├── LICENSE
+└── DOCUMENTATION.txt
+
+================================================================================
+                              END OF DOCUMENTATION
+================================================================================
